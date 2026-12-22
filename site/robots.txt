@@ -1,4 +1,3 @@
+# Test address: ask search engines to stay away. Change back to "Allow: /" when this site goes live.
 User-agent: *
-Allow: /
-
-Sitemap: https://mykneescore.com/sitemap.xml
+Disallow: /
