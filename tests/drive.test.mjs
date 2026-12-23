@@ -9,7 +9,7 @@ import { questions } from '../site/js/short-knee-score.mjs';
 import { scoreOf } from '../site/js/score.mjs';
 
 const painStore = { savePains: async () => ({ created: 0 }), listPains: async () => ({}) };
-const open = (env) => createDriveStore({ clientId: '374618197906-fictionaltestclient.apps.googleusercontent.com', questions, env,
+const open = (env) => createDriveStore({ clientId: `${config.clientProject}-fictionaltestclient.apps.googleusercontent.com`, questions, env,
   questionCount: questions.length, labelRule: config.responseLabel, config, painStore });
 const fictional = (id, v) => ({ id, savedAt: '2026-12-13T19:00:00.000Z', label: 'Short Knee Score',
   answers: Object.fromEntries(questions.map((q) => [q.id, v])) });
