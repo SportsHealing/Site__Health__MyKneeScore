@@ -11,7 +11,7 @@ const require = createRequire(import.meta.url);
 let chromium = null;
 try { ({ chromium } = require('playwright')); } catch { try { ({ chromium } = require('/opt/node-tools/node_modules/playwright')); } catch { /* not installed */ } }
 const ROOT = new URL('../site/', import.meta.url).pathname;
-const ORIGIN = 'https://mykneescore.health.sovereignweb.site';
+const ORIGIN = 'https://test.mykneescore.com';
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.json': 'application/json' };
 
 // fail: { grant: n, save: n } makes the first n calls of each fail.
@@ -66,7 +66,11 @@ async function page(browser, fail, path = '/') {
     if (p === '/api/v0/v0.8/gis.mjs') return route.fulfill({ status: 200, contentType: 'text/javascript', body: 'export const loadGis = () => Promise.resolve();' });
     const f = join(ROOT, p);
     if (!existsSync(f)) return route.fulfill({ status: 404, body: '' });
-    return route.fulfill({ status: 200, contentType: TYPES[extname(f)] || 'application/octet-stream', body: readFileSync(f) });
+    let body = readFileSync(f);
+    // The visitor counter only sends from the hosts its config lists, and this copy's address is not one of them.
+    // countHere adds it inside the test only, so the counter itself can still be tested.
+    if (fail.countHere && f.endsWith('sg-obs-config.js')) body = body.toString().replace('"hosts": [', `"hosts": ["${new URL(ORIGIN).host}",`);
+    return route.fulfill({ status: 200, contentType: TYPES[extname(f)] || 'application/octet-stream', body });
   });
   // The observability client posts here; tests never reach the real vault.
   await ctx.route('https://dev.send.sgraph.ai/**', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: '{}' }));
@@ -143,8 +147,19 @@ test('Drive panel flows in the browser', { skip: !chromium && 'Playwright is not
       await pg.waitForFunction(() => window.__drive.saved.length === 1);
       assert.equal(await pg.textContent('#driveMsg'), 'Saved to your Google Drive.');
     });
+    await t.test('observability: on this copy of the site nothing is sent to the visitor counter', async () => {
+      const pg = await page(browser, {});
+      let posts = 0;
+      pg.on('request', (r) => { if (r.url().startsWith('https://dev.send.sgraph.ai/')) posts++; });
+      await pg.click('[data-open-quiz]');
+      await pg.waitForFunction(() => window.SGObs && window.SGObs.sent().some((n) => n.note && n.note.name === 'quiz.started'));
+      const notes = await pg.evaluate(() => window.SGObs.sent());
+      assert.ok(notes.every((n) => n.status === 'not sent: counting is off on this copy of the site'), 'every note is held back');
+      assert.ok(notes.every((n) => !n.note.vid), 'no visitor code is made');
+      assert.equal(posts, 0);
+    });
     await t.test('observability: the page view and quiz.started are sealed to the stubbed vault and listed in the panel, with no answer or score', async () => {
-      const pg = await page(browser, { seed: SEED, tz: 'Europe/London' });
+      const pg = await page(browser, { seed: SEED, tz: 'Europe/London', countHere: true });
       await pg.click('[data-open-quiz]');
       await pg.waitForFunction(() => window.SGObs && window.SGObs.sent().some((n) => n.note && n.note.name === 'quiz.started'));
       assert.ok((await pg.evaluate(() => window.SGObs.sent().map((n) => n.note.country))).every((c) => c === 'GB'), 'country from the time zone');
